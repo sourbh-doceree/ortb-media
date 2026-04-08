@@ -1,0 +1,1092 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OpenRTB Media Simulator</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: linear-gradient(145deg, #0d1117 0%, #161b22 50%, #21262d 100%);
+      min-height: 100vh;
+      color: #e6edf3;
+    }
+    .wrap { max-width: 1600px; margin: 0 auto; padding: 20px; }
+    header { text-align: center; margin-bottom: 20px; }
+    header h1 { font-size: 1.75rem; color: #58a6ff; font-weight: 600; }
+    header p { color: #8b949e; margin-top: 6px; font-size: 0.95rem; }
+
+    .config {
+      background: #21262d;
+      border: 1px solid #30363d;
+      border-radius: 12px;
+      padding: 16px 20px;
+      margin-bottom: 20px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 14px;
+    }
+    .config label { display: block; font-size: 0.8rem; color: #8b949e; margin-bottom: 4px; }
+    .config input, .config select {
+      width: 100%; padding: 10px 12px; border-radius: 8px;
+      border: 1px solid #30363d; background: #0d1117; color: #e6edf3; font-size: 0.9rem;
+    }
+    .config .full { grid-column: 1 / -1; }
+
+    .tabs {
+      display: flex; gap: 8px; justify-content: center; margin-bottom: 16px; flex-wrap: wrap;
+    }
+    .tab-btn {
+      padding: 12px 28px; border: none; border-radius: 10px 10px 0 0;
+      cursor: pointer; font-weight: 600; font-size: 0.95rem;
+      background: #21262d; color: #8b949e; border: 1px solid #30363d; border-bottom: none;
+    }
+    .tab-btn:hover { color: #e6edf3; }
+    .tab-btn.active.video { background: linear-gradient(180deg, #da3633 0%, #b62324 100%); color: #fff; }
+    .tab-btn.active.audio { background: linear-gradient(180deg, #8957e5 0%, #6e40c9 100%); color: #fff; }
+    .tab-btn.active.native { background: linear-gradient(180deg, #238636 0%, #196c2e 100%); color: #fff; }
+
+    .tab-panel { display: none; animation: fade 0.25s ease; }
+    .tab-panel.active { display: block; }
+    @keyframes fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+    .media-grid {
+      display: grid;
+      grid-template-columns: 1fr minmax(300px, 380px);
+      gap: 20px;
+      align-items: start;
+    }
+    @media (max-width: 1100px) {
+      .media-grid { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: #21262d;
+      border: 1px solid #30363d;
+      border-radius: 12px;
+      padding: 18px;
+    }
+    .card h2 { font-size: 1.1rem; color: #58a6ff; margin-bottom: 14px; }
+
+    .player-chrome {
+      background: #0d1117;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid #30363d;
+      box-shadow: 0 12px 40px rgba(0,0,0,0.45);
+    }
+    .player-stage {
+      position: relative;
+      aspect-ratio: 16 / 9;
+      background: #000;
+    }
+    .player-stage video, .player-stage audio { width: 100%; height: 100%; object-fit: contain; vertical-align: middle; }
+    .audio-stage { aspect-ratio: auto; padding: 16px; min-height: 120px; }
+    .audio-stage audio { width: 100%; height: 54px; }
+
+    .ad-overlay {
+      display: none;
+      position: absolute;
+      inset: 0;
+      z-index: 5;
+      background: #000;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+    .ad-overlay.on { display: flex; }
+    .ad-label {
+      position: absolute; top: 8px; left: 10px; z-index: 6;
+      background: rgba(218,54,51,0.9); color: #fff; padding: 4px 10px;
+      border-radius: 6px; font-size: 0.75rem; font-weight: 700; text-transform: uppercase;
+    }
+    .ad-slot video { max-width: 100%; max-height: 100%; }
+
+    .player-bar {
+      display: flex; align-items: center; gap: 10px; padding: 10px 14px;
+      background: #161b22; border-top: 1px solid #30363d; flex-wrap: wrap;
+    }
+    .btn {
+      padding: 8px 16px; border-radius: 8px; border: none; cursor: pointer;
+      font-weight: 600; font-size: 0.85rem;
+    }
+    .btn-primary { background: #238636; color: #fff; }
+    .btn-primary:hover { background: #2ea043; }
+    .btn-secondary { background: #30363d; color: #e6edf3; }
+    .btn-secondary:hover { background: #484f58; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .controls-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 12px;
+      margin-top: 14px;
+    }
+    .controls-row label { font-size: 0.78rem; color: #8b949e; display: block; margin-bottom: 4px; }
+    .controls-row input, .controls-row select { width: 100%; padding: 8px; border-radius: 6px; border: 1px solid #30363d; background: #0d1117; color: #e6edf3; }
+
+    .log-panel {
+      position: sticky;
+      top: 16px;
+      max-height: calc(100vh - 100px);
+      display: flex;
+      flex-direction: column;
+    }
+    .log-panel h3 {
+      font-size: 0.95rem; color: #8b949e; margin-bottom: 8px;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .log-body {
+      flex: 1;
+      overflow-y: auto;
+      background: #0d1117;
+      border: 1px solid #30363d;
+      border-radius: 8px;
+      padding: 10px;
+      font-family: ui-monospace, monospace;
+      font-size: 0.72rem;
+      line-height: 1.45;
+    }
+    .log-line { padding: 4px 0; border-bottom: 1px solid #21262d; word-break: break-all; }
+    .log-line:last-child { border-bottom: none; }
+    .log-line.info { color: #58a6ff; }
+    .log-line.success { color: #3fb950; }
+    .log-line.warn { color: #d29922; }
+    .log-line.error { color: #f85149; }
+
+    .native-placeholder {
+      text-align: center; padding: 60px 20px; color: #8b949e;
+    }
+    .native-placeholder strong { color: #3fb950; display: block; margin-bottom: 8px; font-size: 1.1rem; }
+
+    .status-pill {
+      display: inline-block; padding: 3px 10px; border-radius: 20px; font-size: 0.75rem; font-weight: 600;
+      background: #30363d; color: #8b949e;
+    }
+    .status-pill.ok { background: rgba(63,185,80,0.2); color: #3fb950; }
+    .status-pill.busy { background: rgba(210,153,34,0.2); color: #d29922; }
+    .status-pill.err { background: rgba(248,81,73,0.2); color: #f85149; }
+
+    .collapsible-h { cursor: pointer; color: #58a6ff; font-size: 0.85rem; margin-top: 12px; user-select: none; }
+    .collapsible-h::after { content: ' ▼'; font-size: 0.7em; }
+    .collapsible-h.collapsed::after { content: ' ▶'; }
+    .json-box {
+      display: none; margin-top: 8px; max-height: 220px; overflow: auto;
+      background: #0d1117; border: 1px solid #30363d; border-radius: 8px;
+      padding: 10px; font-family: ui-monospace, monospace; font-size: 0.7rem; color: #7ee787;
+      white-space: pre-wrap; word-break: break-all;
+    }
+    .json-box.open { display: block; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>OpenRTB media simulator</h1>
+    </header>
+
+    <div class="config">
+      <div>
+        <label for="mp-bidderUrl">Bidder origin (ads / tp_adrequest)</label>
+        <input type="text" id="mp-bidderUrl" value="https://qa-bidder.doceree.com" placeholder="https://qa-bidder.doceree.com">
+      </div>
+      <div>
+        <label for="mp-tokenId">Token ID</label>
+        <input type="text" id="mp-tokenId" value="63ff2d93a242b4940d123652">
+      </div>
+      <div>
+        <label for="mp-timeout">Timeout (ms)</label>
+        <input type="number" id="mp-timeout" value="30000" min="1000">
+      </div>
+      <div>
+        <label for="mp-corsProxy">CORS proxy (optional)</label>
+        <select id="mp-corsProxy">
+          <option value="">None (same-origin)</option>
+          <option value="https://corsproxy.io/?">corsproxy.io</option>
+          <option value="https://api.allorigins.win/raw?url=">allorigins.win</option>
+        </select>
+      </div>
+      <div class="full">
+        <label><input type="checkbox" id="mp-useCorsProxy" style="width:auto;margin-right:8px;">Use CORS proxy prefix</label>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button type="button" class="tab-btn video active" data-tab="video">Video</button>
+      <button type="button" class="tab-btn audio" data-tab="audio">Audio</button>
+      <button type="button" class="tab-btn native" data-tab="native">Native</button>
+    </div>
+
+    <!-- Video -->
+    <div id="panel-video" class="tab-panel active">
+      <div class="media-grid">
+        <div class="card">
+          <h2>Video player <span id="video-state-pill" class="status-pill">Idle</span></h2>
+          <div class="player-chrome">
+            <div class="player-stage">
+              <video id="content-video" controls playsinline webkit-playsinline preload="auto"
+                src="/v1/ortb_media_player/sample.mp4"></video>
+              <div id="video-ad-overlay" class="ad-overlay">
+                <span id="video-ad-label" class="ad-label">Ad</span>
+                <div id="video-ad-slot" class="ad-slot"></div>
+              </div>
+            </div>
+            <div class="player-bar">
+              <button type="button" class="btn btn-primary" id="video-play-btn">Play</button>
+              <button type="button" class="btn btn-secondary" id="video-pause-btn">Pause</button>
+              <button type="button" class="btn btn-secondary" id="video-reset-btn">Reset session</button>
+            </div>
+          </div>
+
+          <div class="controls-row">
+            <div>
+              <label>Scenario</label>
+              <select id="video-scenario">
+                <option value="all">Full: pre → content → mid → content → post</option>
+                <option value="preroll">Pre-roll only</option>
+                <option value="midroll" selected>Mid-roll only (content plays immediately)</option>
+                <option value="postroll">Post-roll only</option>
+              </select>
+            </div>
+            <div style="grid-column: 1 / -1;">
+              <label title="Use while debugging playback; no ORTB calls on play/timeupdate/ended">
+                <input type="checkbox" id="video-skip-ortb" style="width:auto;margin-right:8px;">
+                Skip ad requests — play content only (no ORTB)
+              </label>
+            </div>
+            <div>
+              <label>Mid-roll at (seconds)</label>
+              <input type="number" id="video-mid-sec" value="10" min="1" step="1">
+            </div>
+            <div>
+              <label>Content URL (MP4)</label>
+              <input type="text" id="video-content-url" value="/v1/ortb_media_player/sample.mp4">
+            </div>
+          </div>
+
+          <div class="controls-row">
+            <div><label>Width</label><input type="number" id="mv-w" value="1920"></div>
+            <div><label>Height</label><input type="number" id="mv-h" value="1080"></div>
+            <div><label>Min duration (s)</label><input type="number" id="mv-min" value="5"></div>
+            <div><label>Max duration (s)</label><input type="number" id="mv-max" value="30"></div>
+            <div><label>Bid floor (USD)</label><input type="number" id="mv-floor" value="0.01" step="0.01"></div>
+            <div><label>NPI</label><input type="text" id="mv-npi" value="1043029564"></div>
+            <div><label>Specialty</label>
+              <select id="mv-spec">
+                <option>Anesthesiology</option><option selected>Cardiology</option><option>Oncology</option>
+              </select>
+            </div>
+            <div><label>Skippable</label><select id="mv-skip"><option value="1" selected>Yes</option><option value="0">No</option></select></div>
+            <div><label>Placement</label><select id="mv-place"><option value="instream">Instream</option><option value="outstream">Outstream</option></select></div>
+          </div>
+
+          <div class="collapsible-h" id="video-json-toggle">Last bid response JSON</div>
+          <pre id="video-last-json" class="json-box"></pre>
+        </div>
+
+        <div class="card log-panel">
+          <h3>Activity log <button type="button" class="btn btn-secondary" style="padding:4px 10px;font-size:0.75rem" id="video-clear-log">Clear</button></h3>
+          <div id="video-log" class="log-body"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Audio -->
+    <div id="panel-audio" class="tab-panel">
+      <div class="media-grid">
+        <div class="card">
+          <h2>Audio player <span id="audio-state-pill" class="status-pill">Idle</span></h2>
+          <div class="player-chrome">
+            <div class="player-stage audio-stage">
+              <audio id="content-audio" controls preload="auto" src="/v1/ortb_media_player/sample.mp3"></audio>
+              <div id="audio-ad-overlay" class="ad-overlay">
+                <span id="audio-ad-label" class="ad-label">Ad</span>
+                <div id="audio-ad-slot" class="ad-slot" style="width:90%;max-width:480px;"></div>
+              </div>
+            </div>
+            <div class="player-bar">
+              <button type="button" class="btn btn-primary" id="audio-play-btn">Play</button>
+              <button type="button" class="btn btn-secondary" id="audio-pause-btn">Pause</button>
+              <button type="button" class="btn btn-secondary" id="audio-reset-btn">Reset session</button>
+            </div>
+          </div>
+
+          <div class="controls-row">
+            <div>
+              <label>Scenario</label>
+              <select id="audio-scenario">
+                <option value="all">Full: pre → content → mid → content → post</option>
+                <option value="preroll">Pre-roll only</option>
+                <option value="midroll">Mid-roll only</option>
+                <option value="postroll">Post-roll only</option>
+              </select>
+            </div>
+            <div>
+              <label>Mid-roll at (seconds)</label>
+              <input type="number" id="audio-mid-sec" value="7" min="1" step="0.5">
+            </div>
+            <div>
+              <label>Content URL</label>
+              <input type="text" id="audio-content-url" value="/v1/ortb_media_player/sample.mp3">
+            </div>
+          </div>
+
+          <div class="controls-row">
+            <div><label>Min duration (s)</label><input type="number" id="ma-min" value="5"></div>
+            <div><label>Max duration (s)</label><input type="number" id="ma-max" value="60"></div>
+            <div><label>Bid floor (USD)</label><input type="number" id="ma-floor" value="0.01" step="0.01"></div>
+            <div><label>NPI</label><input type="text" id="ma-npi" value="1043029564"></div>
+            <div><label>Specialty</label>
+              <select id="ma-spec">
+                <option>Anesthesiology</option><option selected>Cardiology</option><option>Oncology</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="collapsible-h" id="audio-json-toggle">Last bid response JSON</div>
+          <pre id="audio-last-json" class="json-box"></pre>
+        </div>
+
+        <div class="card log-panel">
+          <h3>Activity log <button type="button" class="btn btn-secondary" style="padding:4px 10px;font-size:0.75rem" id="audio-clear-log">Clear</button></h3>
+          <div id="audio-log" class="log-body"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Native -->
+    <div id="panel-native" class="tab-panel">
+      <div class="card native-placeholder">
+        <strong>Native ads</strong>
+        <p>This tab is reserved for a native ORTB flow. Video and audio tabs are ready to use.</p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+(function () {
+  const uuid = () => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+    const r = Math.random() * 16 | 0;
+    const v = c === 'x' ? r : (r & 0x3 | 0x8);
+    return v.toString(16);
+  });
+  const ts = () => new Date().toISOString().split('T')[1].replace(/\.\d+Z$/, '');
+
+  function getConfig() {
+    let base = (document.getElementById('mp-bidderUrl').value || 'https://qa-bidder.doceree.com').replace(/\/$/, '');
+    const token = document.getElementById('mp-tokenId').value;
+    const timeout = parseInt(document.getElementById('mp-timeout').value, 10) || 30000;
+    const useProxy = document.getElementById('mp-useCorsProxy').checked;
+    const proxy = document.getElementById('mp-corsProxy').value;
+    let url = base + '/v1/tp_adrequest?tokenId=' + encodeURIComponent(token);
+    if (useProxy && proxy) url = proxy + encodeURIComponent(url);
+    return { base, url, timeout };
+  }
+
+  function appendLog(containerId, message, type) {
+    const el = document.getElementById(containerId);
+    if (!el) return;
+    const line = document.createElement('div');
+    line.className = 'log-line ' + (type || 'info');
+    line.textContent = '[' + ts() + '] ' + message;
+    el.insertBefore(line, el.firstChild);
+  }
+
+  function setPill(id, text, cls) {
+    const p = document.getElementById(id);
+    if (!p) return;
+    p.textContent = text;
+    p.className = 'status-pill' + (cls ? ' ' + cls : '');
+  }
+
+  /** Matches QA tp_adrequest payload shape (Worldometers / br1 / multi-ip). */
+  function tpAdrequestUser(npi, specialization) {
+    var uid = uuid();
+    return {
+      id: uid,
+      buyeruid: uid,
+      ext: {
+        gdpr: 0,
+        consent: 'sddfdfdfdf',
+        specialization: specialization,
+        npi: String(npi),
+        br1: {
+          attributes: {
+            sid: uuid(),
+            wid: 'patient-intake',
+            ag: 45,
+            gd: 'male',
+            rxType: 1,
+            insnm: ['medicare', 'hmo'],
+            tm: { v: 98.56, u: 'F' },
+            ps: 93,
+            bp: '130/90',
+            lt: ['A0021', 'B0023', 'A0110'],
+            rx: ['68071445503'],
+            dx: ['A0220'],
+            rxh: [{ dt: '2024-05-10', v: ['00115148801', '0002-1200', '0002-4464'] }],
+            dxh: [{ dt: '2024-09-05', v: ['D813', 'A0109'] }],
+            lth: [{ dt: '2024-09-05', v: ['A0120'] }],
+            ph: ['C91-1018'],
+            phh: [{ dt: '2024-09-05', v: ['C91-101'] }],
+            daw: true
+          }
+        }
+      }
+    };
+  }
+
+  function tpAdrequestSiteDevice() {
+    return {
+      site: {
+        id: 'GB-1',
+        domain: 'worldometers.info',
+        page: 'https://www.worldometers.info/testsdfdafadfdasfdsfdfsssdgjdsfafsafdafda',
+        mobile: 0,
+        publisher: {
+          ext: { revshare: 55, tz: 'EST', cur: 'USD' },
+          id: 'World-1',
+          name: 'Worldometers'
+        },
+        content: { language: 'en' },
+        name: 'Worldometers',
+        ext: {
+          slotname: 'GB-1',
+          dpltcat: 'Online Learning Portal',
+          isclickable: '1',
+          slotid: 'GB-1',
+          market: 'Global',
+          dmtyp: 1
+        }
+      },
+      device: {
+        ua: navigator.userAgent || 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/110.0.0.0 Safari/537.36',
+        geo: {
+          country: 'Singapore',
+          region: 'KE-700',
+          city: 'Singapore',
+          zip: '228211'
+        },
+        dnt: 0,
+        'ip-1': '41.89.164.2',
+        'ip-2': '101.167.183.255',
+        'ip-3': '1.117.255.255',
+        'ip-4': '2.96.183.27',
+        'ip-5': '103.155.46.51',
+        'ip-6': '83.212.233.69',
+        ip: '100.42.19.255',
+        devicetype: 2,
+        os: 'Windows',
+        osv: '10.0.0',
+        pxratio: 0,
+        ext: {
+          browser: 'Chrome',
+          browser_version: '110.0.0'
+        }
+      }
+    };
+  }
+
+  function buildVideoPayload(rolltype) {
+    const w = parseInt(document.getElementById('mv-w').value, 10);
+    const h = parseInt(document.getElementById('mv-h').value, 10);
+    const mind = parseInt(document.getElementById('mv-min').value, 10);
+    const maxd = parseInt(document.getElementById('mv-max').value, 10);
+    const skip = parseInt(document.getElementById('mv-skip').value, 10);
+    const floor = parseFloat(document.getElementById('mv-floor').value);
+    const npi = document.getElementById('mv-npi').value;
+    const specialty = document.getElementById('mv-spec').value;
+    const adtype = document.getElementById('mv-place').value;
+    const startdelayMap = { preroll: 0, midroll: -1, postroll: -2 };
+    const placement = adtype === 'instream' ? 1 : 4;
+
+    return {
+      id: 'gbl-' + uuid(),
+      imp: [{
+        id: uuid() + '-iu43k',
+        video: {
+          mimes: ['video/mp4', 'video/webm'],
+          minduration: mind,
+          maxduration: maxd,
+          protocols: [2, 3, 5, 6],
+          w, h,
+          startdelay: startdelayMap[rolltype] ?? 0,
+          linearity: 1,
+          skip,
+          skipmin: skip ? 5 : 0,
+          skipafter: skip ? 5 : 0,
+          playbackmethod: [1, 2],
+          delivery: [2],
+          pos: 1,
+          api: [1, 2],
+          placement
+        },
+        bidfloor: floor,
+        bidfloorcur: 'USD',
+        secure: 1,
+        exp: 900,
+        ext: { rolltype, adtype }
+      }],
+      ...tpAdrequestSiteDevice(),
+      at: 1,
+      tmax: 200,
+      cur: ['INR'],
+      source: {
+        fd: 1,
+        ext: { schain: { complete: 1, nodes: [{ hp: 0 }], ver: '1.0' } }
+      },
+      regs: { ext: { sb568: 0 } },
+      user: tpAdrequestUser(npi, specialty),
+      test: 0,
+      ext: { intgrn: { type: 1, plat: 1, resptyp: 1 } }
+    };
+  }
+
+  function buildAudioPayload(rolltype) {
+    const mind = parseInt(document.getElementById('ma-min').value, 10);
+    const maxd = parseInt(document.getElementById('ma-max').value, 10);
+    const floor = parseFloat(document.getElementById('ma-floor').value);
+    const npi = document.getElementById('ma-npi').value;
+    const specialty = document.getElementById('ma-spec').value;
+    const startdelayMap = { preroll: 0, midroll: -1, postroll: -2 };
+
+    return {
+      id: 'gbl-' + uuid(),
+      imp: [{
+        id: uuid() + '-iu43k',
+        audio: {
+          mimes: ['audio/mpeg', 'audio/mp3', 'audio/aac'],
+          minduration: mind,
+          maxduration: maxd,
+          protocols: [2, 3, 5, 6, 9, 10],
+          startdelay: startdelayMap[rolltype] ?? 0,
+          sequence: 1,
+          stitched: 0,
+          nvol: 1,
+          feed: 1,
+          api: [1, 2],
+          companionad: [{ w: 300, h: 250, id: 'audio-companion-001', pos: 1, vcm: 1 }],
+          companiontype: [1, 2]
+        },
+        bidfloor: floor,
+        bidfloorcur: 'USD',
+        secure: 1,
+        exp: 900,
+        ext: { rolltype }
+      }],
+      ...tpAdrequestSiteDevice(),
+      at: 1,
+      tmax: 200,
+      cur: ['INR'],
+      source: {
+        fd: 1,
+        ext: { schain: { complete: 1, nodes: [{ hp: 0 }], ver: '1.0' } }
+      },
+      regs: { ext: { sb568: 0 } },
+      user: tpAdrequestUser(npi, specialty),
+      test: 0,
+      ext: { intgrn: { type: 1, plat: 1, resptyp: 1 } }
+    };
+  }
+
+  async function fireBeacon(url, kind, logFn) {
+    if (!url) return;
+    const u = url
+      .replace(/\$\{AUCTION_PRICE\}/g, '1.00')
+      .replace(/\$\{AUCTION_ID\}/g, 'test-auction')
+      .replace(/\$\{AUCTION_BID_ID\}/g, 'test-bid')
+      .replace(/\$\{AUCTION_IMP_ID\}/g, 'test-imp')
+      .replace(/\$\{AUCTION_SEAT_ID\}/g, 'test-seat')
+      .replace(/\$\{AUCTION_AD_ID\}/g, 'test-ad');
+    try {
+      await fetch(u, { method: 'GET', mode: 'no-cors' });
+      logFn('Tracking fired (' + kind + '): ' + u.substring(0, 100) + (u.length > 100 ? '…' : ''), 'success');
+    } catch (e) {
+      logFn('Tracking error (' + kind + '): ' + e.message, 'error');
+    }
+  }
+
+  function mountVASTVideo(adm, slotEl, logFn, onDone) {
+    const raw = (adm || '').trim();
+    if (/^https?:\/\/.+\.(mp4|webm)(\?|$)/i.test(raw)) {
+      const v = document.createElement('video');
+      v.controls = true;
+      v.playsInline = true;
+      v.style.maxWidth = '100%';
+    v.src = raw;
+    v.addEventListener('ended', onDone);
+    v.addEventListener('error', () => {
+      logFn('Ad video error (direct URL): ' + (v.error ? ('code ' + v.error.code) : 'unknown'), 'error');
+      onDone();
+    });
+    slotEl.innerHTML = '';
+    slotEl.appendChild(v);
+    v.play().catch(() => logFn('Ad video autoplay blocked — use controls', 'warn'));
+    logFn('Rendering direct video URL adm', 'success');
+    return;
+    }
+    if (!raw || (!raw.includes('<VAST') && !raw.includes('<vast'))) {
+      slotEl.innerHTML = '<p style="color:#8b949e;padding:12px;">No VAST in adm — showing raw snippet</p>';
+      slotEl.innerHTML += '<pre style="color:#7ee787;font-size:10px;max-height:120px;overflow:auto">' +
+        raw.substring(0, 800).replace(/</g, '&lt;') + '</pre>';
+      logFn('Ad creative was not VAST or video URL', 'warn');
+      onDone();
+      return;
+    }
+    const bid = raw;
+    const doc = new DOMParser().parseFromString(bid, 'text/xml');
+    const media = doc.querySelector('MediaFile');
+    doc.querySelectorAll('Impression').forEach((imp, i) => {
+      const u = imp.textContent.trim();
+      if (u) fireBeacon(u, 'VAST impression ' + (i + 1), logFn);
+    });
+    if (!media) {
+      logFn('VAST had no MediaFile', 'warn');
+      onDone();
+      return;
+    }
+    const vurl = media.textContent.trim();
+    const v = document.createElement('video');
+    v.controls = true;
+    v.playsInline = true;
+    v.style.maxWidth = '100%';
+    v.style.maxHeight = '100%';
+    v.muted = false;
+    const trackMap = {};
+    doc.querySelectorAll('Tracking').forEach(t => {
+      const ev = t.getAttribute('event');
+      const u = t.textContent.trim();
+      if (ev && u) {
+        if (!trackMap[ev]) trackMap[ev] = [];
+        trackMap[ev].push(u);
+      }
+    });
+    const fireEv = (ev, label) => {
+      (trackMap[ev] || []).forEach(u => fireBeacon(u, label, logFn));
+    };
+    v.addEventListener('play', () => fireEv('start', 'VAST start'));
+    v.addEventListener('pause', () => fireEv('pause', 'VAST pause'));
+    v.addEventListener('ended', () => {
+      fireEv('complete', 'VAST complete');
+      onDone();
+    });
+    v.addEventListener('error', () => {
+      logFn('Ad video error (VAST MediaFile): ' + (v.error ? ('code ' + v.error.code + ' ' + (v.error.message || '')) : 'unknown'), 'error');
+      onDone();
+    });
+    let q = { firstQuartile: false, midpoint: false, thirdQuartile: false };
+    v.addEventListener('timeupdate', () => {
+      if (!v.duration) return;
+      const pct = (v.currentTime / v.duration) * 100;
+      if (pct >= 25 && !q.firstQuartile) { q.firstQuartile = true; fireEv('firstQuartile', 'VAST Q1'); }
+      if (pct >= 50 && !q.midpoint) { q.midpoint = true; fireEv('midpoint', 'VAST midpoint'); }
+      if (pct >= 75 && !q.thirdQuartile) { q.thirdQuartile = true; fireEv('thirdQuartile', 'VAST Q3'); }
+    });
+    v.src = vurl;
+    slotEl.innerHTML = '';
+    slotEl.appendChild(v);
+    v.play().catch(() => {
+      logFn('Ad video autoplay blocked — tap play on the ad', 'warn');
+    });
+  }
+
+  function mountVASTAudio(adm, slotEl, logFn, onDone) {
+    const raw = (adm || '').trim();
+    if (/^https?:\/\/.+\.(mp3|aac|m4a|wav|ogg)(\?|$)/i.test(raw)) {
+      const a = document.createElement('audio');
+      a.controls = true;
+      a.style.width = '100%';
+      a.src = raw;
+      a.addEventListener('ended', onDone);
+      slotEl.innerHTML = '';
+      slotEl.appendChild(a);
+      a.play().catch(() => logFn('Ad audio autoplay blocked — use controls', 'warn'));
+      logFn('Rendering direct audio URL adm', 'success');
+      return;
+    }
+    if (!raw || (!raw.includes('<VAST') && !raw.includes('<DAAST') && !raw.includes('<vast') && !raw.includes('<daast'))) {
+      slotEl.textContent = 'No VAST/DAAST/audio URL in adm';
+      logFn('Ad creative was not audio VAST/DAAST or URL', 'warn');
+      onDone();
+      return;
+    }
+    const doc = new DOMParser().parseFromString(raw, 'text/xml');
+    const media = doc.querySelector('MediaFile');
+    doc.querySelectorAll('Impression').forEach((imp, i) => {
+      const u = imp.textContent.trim();
+      if (u) fireBeacon(u, 'Audio impression ' + (i + 1), logFn);
+    });
+    if (!media) {
+      logFn('Audio VAST had no MediaFile', 'warn');
+      onDone();
+      return;
+    }
+    const aurl = media.textContent.trim();
+    const a = document.createElement('audio');
+    a.controls = true;
+    a.style.width = '100%';
+    const trackMap = {};
+    doc.querySelectorAll('Tracking').forEach(t => {
+      const ev = t.getAttribute('event');
+      const u = t.textContent.trim();
+      if (ev && u) {
+        if (!trackMap[ev]) trackMap[ev] = [];
+        trackMap[ev].push(u);
+      }
+    });
+    const fireEv = (ev, label) => {
+      (trackMap[ev] || []).forEach(u => fireBeacon(u, label, logFn));
+    };
+    a.addEventListener('play', () => fireEv('start', 'Audio start'));
+    a.addEventListener('pause', () => fireEv('pause', 'Audio pause'));
+    a.addEventListener('ended', () => {
+      fireEv('complete', 'Audio complete');
+      onDone();
+    });
+    let q = { firstQuartile: false, midpoint: false, thirdQuartile: false };
+    a.addEventListener('timeupdate', () => {
+      if (!a.duration) return;
+      const pct = (a.currentTime / a.duration) * 100;
+      if (pct >= 25 && !q.firstQuartile) { q.firstQuartile = true; fireEv('firstQuartile', 'Audio Q1'); }
+      if (pct >= 50 && !q.midpoint) { q.midpoint = true; fireEv('midpoint', 'Audio midpoint'); }
+      if (pct >= 75 && !q.thirdQuartile) { q.thirdQuartile = true; fireEv('thirdQuartile', 'Audio Q3'); }
+    });
+    a.src = aurl;
+    slotEl.innerHTML = '';
+    slotEl.appendChild(a);
+    a.play().catch(() => logFn('Ad audio autoplay blocked — use controls', 'warn'));
+  }
+
+  async function postBid(payload, logFn, label) {
+    const cfg = getConfig();
+    logFn(label + ': POST ' + cfg.url.substring(0, 90) + (cfg.url.length > 90 ? '…' : ''), 'info');
+    const ctrl = new AbortController();
+    const tid = setTimeout(() => ctrl.abort(), cfg.timeout);
+    let res;
+    try {
+      res = await fetch(cfg.url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(payload),
+        signal: ctrl.signal
+      });
+    } catch (e) {
+      clearTimeout(tid);
+      logFn('Request failed: ' + e.message, 'error');
+      return null;
+    }
+    clearTimeout(tid);
+    let data;
+    try {
+      data = await res.json();
+    } catch (e) {
+      logFn('Response was not JSON: ' + res.status, 'error');
+      return null;
+    }
+    if (!res.ok) {
+      logFn('HTTP ' + res.status + ' from bidder', 'error');
+    } else {
+      logFn('Bid response OK (HTTP ' + res.status + ')', 'success');
+    }
+    const seat = data && data.seatbid && data.seatbid[0];
+    const bid = seat && seat.bid && seat.bid[0];
+    if (!bid) {
+      logFn('No bid in seatbid', 'warn');
+      return { data, bid: null };
+    }
+    if (bid.nurl) fireBeacon(bid.nurl, 'nurl', logFn);
+    if (bid.burl) fireBeacon(bid.burl, 'burl', logFn);
+    return { data, bid };
+  }
+
+  /* ----- Video orchestration ----- */
+  const vLog = (m, t) => appendLog('video-log', m, t);
+  const video = document.getElementById('content-video');
+  const vOverlay = document.getElementById('video-ad-overlay');
+  const vSlot = document.getElementById('video-ad-slot');
+  const vLabel = document.getElementById('video-ad-label');
+
+  let vBusy = false;
+  let vPreDone = false, vMidDone = false, vPostDone = false;
+
+  function videoScenario() {
+    return document.getElementById('video-scenario').value;
+  }
+
+  function videoSkipOrtb() {
+    return document.getElementById('video-skip-ortb').checked;
+  }
+
+  function resetVideoSession() {
+    vPreDone = vMidDone = vPostDone = false;
+    vBusy = false;
+    vOverlay.classList.remove('on');
+    vSlot.innerHTML = '';
+    video.pause();
+    video.currentTime = 0;
+    setPill('video-state-pill', 'Idle', '');
+    vLog('Session reset', 'info');
+  }
+
+  async function runVideoAdBreak(roll, done) {
+    if (vBusy) return;
+    vBusy = true;
+    setPill('video-state-pill', 'Ad: ' + roll, 'busy');
+    vLabel.textContent = roll + ' ad';
+    vOverlay.classList.add('on');
+    vSlot.innerHTML = '<p style="color:#8b949e">Requesting ORTB ' + roll + '…</p>';
+    vLog('ORTB video request (' + roll + ') — startdelay mapped in imp.video.startdelay', 'info');
+
+    const payload = buildVideoPayload(roll);
+    const out = await postBid(payload, vLog, 'Video ORTB');
+    const pre = document.getElementById('video-last-json');
+    if (out && out.data) pre.textContent = JSON.stringify(out.data, null, 2);
+
+    if (!out || !out.bid || !out.bid.adm) {
+      vLog('No adm to render for ' + roll, 'warn');
+      vOverlay.classList.remove('on');
+      vSlot.innerHTML = '';
+      vBusy = false;
+      setPill('video-state-pill', 'Content', '');
+      done();
+      return;
+    }
+    mountVASTVideo(out.bid.adm, vSlot, vLog, () => {
+      vOverlay.classList.remove('on');
+      vSlot.innerHTML = '';
+      vBusy = false;
+      setPill('video-state-pill', 'Content', 'ok');
+      vLog('Ad break finished (' + roll + ')', 'success');
+      done();
+    });
+  }
+
+  document.getElementById('video-play-btn').addEventListener('click', () => {
+    video.play().catch(function (err) {
+      var m = (err && err.name ? err.name + ': ' : '') + (err && err.message ? err.message : String(err));
+      vLog('Content play() failed: ' + m, 'error');
+      console.warn('[ortb_media_player] content play() rejected:', err);
+    });
+  });
+  document.getElementById('video-pause-btn').addEventListener('click', () => video.pause());
+  document.getElementById('video-reset-btn').addEventListener('click', resetVideoSession);
+  document.getElementById('video-clear-log').addEventListener('click', () => {
+    document.getElementById('video-log').innerHTML = '';
+    vLog('Log cleared', 'info');
+  });
+  document.getElementById('video-json-toggle').addEventListener('click', function () {
+    this.classList.toggle('collapsed');
+    document.getElementById('video-last-json').classList.toggle('open');
+  });
+  function applyVideoContentUrl() {
+    var inp = document.getElementById('video-content-url');
+    var t = (inp && inp.value || '').trim();
+    if (!t) return;
+    video.src = t;
+    resetVideoSession();
+  }
+  document.getElementById('video-content-url').addEventListener('change', applyVideoContentUrl);
+
+  video.addEventListener('error', () => {
+    var er = video.error;
+    var msg = er ? ('MediaError ' + er.code + (er.message ? ': ' + er.message : '')) : 'unknown';
+    vLog('Content video failed to load/play: ' + msg + ' — check URL or network', 'error');
+    console.warn('[ortb_media_player] content <video> error:', msg, er || '', 'src=', video.currentSrc || video.src);
+  });
+
+  video.addEventListener('loadeddata', () => {
+    vLog('Content video: loadeddata (ready to play)', 'success');
+  });
+
+  video.addEventListener('play', () => {
+    if (videoSkipOrtb()) return;
+    const sc = videoScenario();
+    if (vBusy) return;
+    if (sc === 'midroll' || sc === 'postroll') return;
+    if ((sc === 'preroll' || sc === 'all') && !vPreDone) {
+      video.pause();
+      runVideoAdBreak('preroll', () => {
+        vPreDone = true;
+        video.play().catch(function (err) {
+          vLog('Resume after preroll failed: ' + (err && err.message ? err.message : String(err)), 'error');
+        });
+      });
+    }
+  });
+
+  video.addEventListener('timeupdate', () => {
+    if (videoSkipOrtb()) return;
+    const sc = videoScenario();
+    if (vBusy) return;
+    if (sc !== 'midroll' && sc !== 'all') return;
+    if (vMidDone) return;
+    const at = parseFloat(document.getElementById('video-mid-sec').value) || 8;
+    if (video.currentTime < at) return;
+    video.pause();
+    runVideoAdBreak('midroll', () => {
+      vMidDone = true;
+      video.play().catch(function (err) {
+        vLog('Resume after mid-roll failed: ' + (err && err.message ? err.message : String(err)), 'error');
+      });
+    });
+  });
+
+  video.addEventListener('ended', () => {
+    if (videoSkipOrtb()) return;
+    const sc = videoScenario();
+    if (vBusy) return;
+    if (sc !== 'postroll' && sc !== 'all') return;
+    if (vPostDone) return;
+    vPostDone = true;
+    runVideoAdBreak('postroll', () => {});
+  });
+
+  /* ----- Audio orchestration ----- */
+  const aLog = (m, t) => appendLog('audio-log', m, t);
+  const audio = document.getElementById('content-audio');
+  const aOverlay = document.getElementById('audio-ad-overlay');
+  const aSlot = document.getElementById('audio-ad-slot');
+  const aLabel = document.getElementById('audio-ad-label');
+
+  let aBusy = false;
+  let aPreDone = false, aMidDone = false, aPostDone = false;
+
+  function audioScenario() {
+    return document.getElementById('audio-scenario').value;
+  }
+
+  function resetAudioSession() {
+    aPreDone = aMidDone = aPostDone = false;
+    aBusy = false;
+    aOverlay.classList.remove('on');
+    aSlot.innerHTML = '';
+    audio.pause();
+    audio.currentTime = 0;
+    setPill('audio-state-pill', 'Idle', '');
+    aLog('Session reset', 'info');
+  }
+
+  async function runAudioAdBreak(roll, done) {
+    if (aBusy) return;
+    aBusy = true;
+    setPill('audio-state-pill', 'Ad: ' + roll, 'busy');
+    aLabel.textContent = roll + ' ad';
+    aOverlay.classList.add('on');
+    aSlot.innerHTML = '<p style="color:#8b949e">Requesting ORTB ' + roll + '…</p>';
+    aLog('ORTB audio request (' + roll + ')', 'info');
+
+    const payload = buildAudioPayload(roll);
+    const out = await postBid(payload, aLog, 'Audio ORTB');
+    const pre = document.getElementById('audio-last-json');
+    if (out && out.data) pre.textContent = JSON.stringify(out.data, null, 2);
+
+    if (!out || !out.bid || !out.bid.adm) {
+      aLog('No adm for ' + roll, 'warn');
+      aOverlay.classList.remove('on');
+      aSlot.innerHTML = '';
+      aBusy = false;
+      setPill('audio-state-pill', 'Content', '');
+      done();
+      return;
+    }
+    mountVASTAudio(out.bid.adm, aSlot, aLog, () => {
+      aOverlay.classList.remove('on');
+      aSlot.innerHTML = '';
+      aBusy = false;
+      setPill('audio-state-pill', 'Content', 'ok');
+      aLog('Audio ad finished (' + roll + ')', 'success');
+      done();
+    });
+  }
+
+  document.getElementById('audio-play-btn').addEventListener('click', () => {
+    audio.play().catch(function (err) {
+      var m = (err && err.name ? err.name + ': ' : '') + (err && err.message ? err.message : String(err));
+      aLog('Content play() failed: ' + m, 'error');
+      console.warn('[ortb_media_player] audio play() rejected:', err);
+    });
+  });
+  document.getElementById('audio-pause-btn').addEventListener('click', () => audio.pause());
+  document.getElementById('audio-reset-btn').addEventListener('click', resetAudioSession);
+  document.getElementById('audio-clear-log').addEventListener('click', () => {
+    document.getElementById('audio-log').innerHTML = '';
+    aLog('Log cleared', 'info');
+  });
+  document.getElementById('audio-json-toggle').addEventListener('click', function () {
+    this.classList.toggle('collapsed');
+    document.getElementById('audio-last-json').classList.toggle('open');
+  });
+  document.getElementById('audio-content-url').addEventListener('change', function () {
+    audio.src = this.value;
+    resetAudioSession();
+  });
+
+  audio.addEventListener('play', () => {
+    const sc = audioScenario();
+    if (aBusy) return;
+    if (sc === 'midroll' || sc === 'postroll') return;
+    if ((sc === 'preroll' || sc === 'all') && !aPreDone) {
+      audio.pause();
+      runAudioAdBreak('preroll', () => {
+        aPreDone = true;
+        audio.play().catch(function (err) {
+          aLog('Resume after preroll failed: ' + (err && err.message ? err.message : String(err)), 'error');
+          console.warn('[ortb_media_player] audio resume after preroll:', err);
+        });
+      });
+    }
+  });
+
+  audio.addEventListener('timeupdate', () => {
+    const sc = audioScenario();
+    if (aBusy) return;
+    if (sc !== 'midroll' && sc !== 'all') return;
+    if (aMidDone) return;
+    const at = parseFloat(document.getElementById('audio-mid-sec').value) || 3;
+    if (audio.currentTime < at) return;
+    audio.pause();
+    runAudioAdBreak('midroll', () => {
+      aMidDone = true;
+      audio.play().catch(function (err) {
+        aLog('Resume after mid-roll failed: ' + (err && err.message ? err.message : String(err)), 'error');
+        console.warn('[ortb_media_player] audio resume after mid-roll:', err);
+      });
+    });
+  });
+
+  audio.addEventListener('ended', () => {
+    const sc = audioScenario();
+    if (aBusy) return;
+    if (sc !== 'postroll' && sc !== 'all') return;
+    if (aPostDone) return;
+    aPostDone = true;
+    runAudioAdBreak('postroll', () => {});
+  });
+
+  /* Tabs */
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const tab = btn.dataset.tab;
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+      document.getElementById('panel-' + tab).classList.add('active');
+    });
+  });
+
+  (function syncVideoSrcFromInput() {
+    var inp = document.getElementById('video-content-url');
+    if (inp && inp.value && inp.value.trim()) video.src = inp.value.trim();
+  })();
+  (function syncAudioSrcFromInput() {
+    var inp = document.getElementById('audio-content-url');
+    if (inp && inp.value && inp.value.trim()) audio.src = inp.value.trim();
+  })();
+  console.info('[ortb_media_player] Page ready. Use DevTools Console for play()/Media errors; right panel = activity log.');
+  vLog('Video ready. Default: Mid-roll only — content plays right away; ORTB at mid-roll time. Full/Pre waits on tp_adrequest first.', 'success');
+  aLog('Audio simulator ready — short sample clip; adjust mid-roll seconds as needed.', 'success');
+})();
+  </script>
+</body>
+</html>
